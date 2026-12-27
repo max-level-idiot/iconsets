@@ -1,3 +1,239 @@
 #include <Geode/Geode.hpp>
+#include <Geode/modify/GJGarageLayer.hpp>
+#include <Geode/ui/TextInput.hpp>
+#include <Geode/ui/ScrollLayer.hpp>
+#include <matjson/std.hpp>
 
 using namespace geode::prelude;
+
+// One saved loadout: a name plus every icon/colour choice
+struct IconSet {
+    std::string name;
+    std::vector<int> v;
+};
+
+// Tells Geode how to write an IconSet to the save file and read it back
+template <>
+struct matjson::Serialize<IconSet> {
+    static geode::Result<IconSet> fromJson(matjson::Value const& json) {
+        GEODE_UNWRAP_INTO(std::string name, json["name"].asString());
+        GEODE_UNWRAP_INTO(auto values, json["values"].as<std::vector<int>>());
+        return geode::Ok(IconSet { name, values });
+    }
+    static matjson::Value toJson(IconSet const& set) {
+        return matjson::makeObject({ { "name", set.name }, { "values", set.v } });
+    }
+};
+
+static std::vector<IconSet> loadSets() {
+    return Mod::get()->getSavedValue<std::vector<IconSet>>("sets");
+}
+
+static void storeSets(std::vector<IconSet> const& sets) {
+    Mod::get()->setSavedValue("sets", sets);
+}
+
+// Read what is equipped right now. The order here must match applyValues.
+static std::vector<int> captureValues() {
+    auto gm = GameManager::get();
+    return {
+        gm->getPlayerFrame(), gm->getPlayerShip(), gm->getPlayerBall(),
+        gm->getPlayerBird(), gm->getPlayerDart(), gm->getPlayerRobot(),
+        gm->getPlayerSpider(), gm->getPlayerSwing(), gm->getPlayerJetpack(),
+        gm->getPlayerStreak(), gm->getPlayerShipFire(), gm->getPlayerDeathEffect(),
+        gm->getPlayerColor(), gm->getPlayerColor2(), gm->getPlayerGlowColor(),
+        gm->getPlayerGlow() ? 1 : 0
+    };
+}
+
+static void applyValues(std::vector<int> const& v) {
+    auto gm = GameManager::get();
+    gm->setPlayerFrame(v[0]);
+    gm->setPlayerShip(v[1]);
+    gm->setPlayerBall(v[2]);
+    gm->setPlayerBird(v[3]);
+    gm->setPlayerDart(v[4]);
+    gm->setPlayerRobot(v[5]);
+    gm->setPlayerSpider(v[6]);
+    gm->setPlayerSwing(v[7]);
+    gm->setPlayerJetpack(v[8]);
+    gm->setPlayerStreak(v[9]);
+    gm->setPlayerShipStreak(v[10]); // this is the ship fire
+    gm->setPlayerDeathEffect(v[11]);
+    gm->setPlayerColor(v[12]);
+    gm->setPlayerColor2(v[13]);
+    gm->setPlayerColor3(v[14]);     // this is the glow colour
+    gm->setPlayerGlow(v[15] != 0);
+}
+
+// Redraw the garage so it shows the new icons
+static void refreshGarage(GJGarageLayer* garage) {
+    auto gm = GameManager::get();
+    auto type = gm->m_playerIconType;
+    int frame = gm->getPlayerFrame();
+
+    switch (type) {
+        case IconType::Ship: frame = gm->getPlayerShip(); break;
+        case IconType::Ball: frame = gm->getPlayerBall(); break;
+        case IconType::Ufo: frame = gm->getPlayerBird(); break;
+        case IconType::Wave: frame = gm->getPlayerDart(); break;
+        case IconType::Robot: frame = gm->getPlayerRobot(); break;
+        case IconType::Spider: frame = gm->getPlayerSpider(); break;
+        case IconType::Swing: frame = gm->getPlayerSwing(); break;
+        case IconType::Jetpack: frame = gm->getPlayerJetpack(); break;
+        default: break;
+    }
+
+    garage->m_playerObject->updatePlayerFrame(frame, type);
+    garage->updatePlayerColors();
+    garage->selectTab(garage->m_iconType);
+}
+
+class IconSetsPopup : public geode::Popup {
+protected:
+    GJGarageLayer* m_garage = nullptr;
+    TextInput* m_input = nullptr;
+    ScrollLayer* m_list = nullptr;
+
+    bool init(GJGarageLayer* garage) {
+        if (!Popup::init(360.f, 260.f)) return false;
+        m_garage = garage;
+        this->setTitle("Icon Sets");
+
+        m_input = TextInput::create(220.f, "Set name");
+        m_input->setMaxCharCount(20);
+        m_input->setPosition({ 140.f, 205.f });
+        m_mainLayer->addChild(m_input);
+
+        auto saveSpr = ButtonSprite::create("Save");
+        saveSpr->setScale(.7f);
+        auto saveBtn = CCMenuItemExt::createSpriteExtra(saveSpr, [this](auto) {
+            this->saveCurrent();
+        });
+        saveBtn->setPosition({ 305.f, 205.f });
+        m_buttonMenu->addChild(saveBtn);
+
+        m_list = ScrollLayer::create(CCSize { 320.f, 160.f });
+        m_list->setPosition({ 20.f, 20.f });
+        m_list->m_contentLayer->setLayout(ScrollLayer::createDefaultListLayout());
+        m_mainLayer->addChild(m_list);
+
+        this->rebuildList();
+        return true;
+    }
+
+    void saveCurrent() {
+        std::string name = m_input->getString();
+        if (name.empty()) {
+            FLAlertLayer::create("Icon Sets", "Type a name first.", "OK")->show();
+            return;
+        }
+
+        auto sets = loadSets();
+        bool replaced = false;
+        for (auto& set : sets) {
+            if (set.name == name) {
+                set.v = captureValues();
+                replaced = true;
+            }
+        }
+        if (!replaced) sets.push_back({ name, captureValues() });
+
+        storeSets(sets);
+        this->rebuildList();
+    }
+
+    void rebuildList() {
+        auto content = m_list->m_contentLayer;
+        content->removeAllChildren();
+
+        auto gm = GameManager::get();
+        for (auto const& set : loadSets()) {
+            if (set.v.size() != 16) continue; // skip damaged entries
+
+            auto row = CCNode::create();
+            row->setContentSize({ 320.f, 36.f });
+
+            auto icon = SimplePlayer::create(set.v[0]);
+            icon->setColor(gm->colorForIdx(set.v[12]));
+            icon->setSecondColor(gm->colorForIdx(set.v[13]));
+            if (set.v[15]) icon->setGlowOutline(gm->colorForIdx(set.v[14]));
+            icon->setScale(.8f);
+            icon->setPosition({ 22.f, 18.f });
+            row->addChild(icon);
+
+            auto label = CCLabelBMFont::create(set.name.c_str(), "bigFont.fnt");
+            label->setAnchorPoint({ 0.f, .5f });
+            label->limitLabelWidth(160.f, .55f, .1f);
+            label->setPosition({ 48.f, 18.f });
+            row->addChild(label);
+
+            auto menu = CCMenu::create();
+            menu->setPosition({ 0.f, 0.f });
+            row->addChild(menu);
+
+            auto useSpr = ButtonSprite::create("Use");
+            useSpr->setScale(.6f);
+            auto useBtn = CCMenuItemExt::createSpriteExtra(useSpr, [this, v = set.v](auto) {
+                applyValues(v);
+                refreshGarage(m_garage);
+                this->onClose(nullptr);
+            });
+            useBtn->setPosition({ 250.f, 18.f });
+            menu->addChild(useBtn);
+
+            auto delSpr = CCSprite::createWithSpriteFrameName("GJ_trashBtn_001.png");
+            delSpr->setScale(.6f);
+            auto delBtn = CCMenuItemExt::createSpriteExtra(delSpr, [this, name = set.name](auto) {
+                createQuickPopup("Delete set", "Delete this icon set?", "Cancel", "Delete",
+                    [self = Ref(this), name](auto, bool yes) {
+                        if (!yes) return;
+                        auto sets = loadSets();
+                        std::erase_if(sets, [&](IconSet const& s) { return s.name == name; });
+                        storeSets(sets);
+                        self->rebuildList();
+                    }
+                );
+            });
+            delBtn->setPosition({ 298.f, 18.f });
+            menu->addChild(delBtn);
+
+            content->addChild(row);
+        }
+
+        content->updateLayout();
+        m_list->scrollToTop();
+    }
+
+public:
+    static IconSetsPopup* create(GJGarageLayer* garage) {
+        auto popup = new IconSetsPopup();
+        if (popup->init(garage)) {
+            popup->autorelease();
+            return popup;
+        }
+        delete popup;
+        return nullptr;
+    }
+};
+
+// Add a "Sets" button to the icon kit screen
+class $modify(IconSetsGarage, GJGarageLayer) {
+    bool init() {
+        if (!GJGarageLayer::init()) return false;
+
+        auto menu = this->getChildByID("shards-menu");
+        if (!menu) return true;
+
+        auto spr = ButtonSprite::create("Sets");
+        spr->setScale(.6f);
+        auto button = CCMenuItemExt::createSpriteExtra(spr, [this](auto) {
+            IconSetsPopup::create(this)->show();
+        });
+        button->setID("icon-sets-button"_spr);
+        menu->addChild(button);
+        menu->updateLayout();
+
+        return true;
+    }
+};
