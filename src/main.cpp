@@ -114,7 +114,10 @@ protected:
         m_buttonMenu->addChild(saveBtn);
 
         m_list = ScrollLayer::create(CCSize { 320.f, 160.f });
-        m_list->setPosition({ 20.f, 20.f });
+        // Place the list by its centre, otherwise it ends up shifted down and left
+        m_list->ignoreAnchorPointForPosition(false);
+        m_list->setAnchorPoint({ .5f, .5f });
+        m_list->setPosition({ 180.f, 100.f });
         m_list->m_contentLayer->setLayout(ScrollLayer::createDefaultListLayout());
         m_mainLayer->addChild(m_list);
 
@@ -129,6 +132,25 @@ protected:
             return;
         }
 
+        for (auto const& set : loadSets()) {
+            if (set.name != name) continue;
+
+            createQuickPopup(
+                "Overwrite set",
+                fmt::format("\"{}\" already exists. Do you want to overwrite it?", name),
+                "No", "Yes", // first is the left button, second is the right
+                [self = Ref(this), name](auto, bool yes) {
+                    if (yes) self->writeSet(name);
+                }
+            );
+            return;
+        }
+
+        this->writeSet(name);
+    }
+
+    // Save the equipped icons under this name, replacing any set that has it
+    void writeSet(std::string const& name) {
         auto sets = loadSets();
         bool replaced = false;
         for (auto& set : sets) {
