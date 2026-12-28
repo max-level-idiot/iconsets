@@ -13,5 +13,20 @@
 	"description": "",
 	"dependencies": {
 		"geode.node-ids": ">=v1.23.3"
+	},
+	"settings": {
+    "preview-title": {"type": "title", "name": "Preview"},
+    "show-preview": {"type": "bool", "name": "Show preview", "default": true},
+    "compact-preview": {"type": "bool", "name": "Compact preview", "description": "Only show the cube.", "default": false, "enable-if": "show-preview"},
+    "modes-title": {"type": "title", "name": "Gamemodes shown"},
+    "show-cube": {"type": "bool", "name": "Cube", "default": true, "enable-if": "show-preview && !compact-preview"},
+    "show-ship": {"type": "bool", "name": "Ship", "default": true, "enable-if": "show-preview && !compact-preview"},
+    "show-ball": {"type": "bool", "name": "Ball", "default": true, "enable-if": "show-preview && !compact-preview"},
+    "show-ufo": {"type": "bool", "name": "UFO", "default": true, "enable-if": "show-preview && !compact-preview"},
+    "show-wave": {"type": "bool", "name": "Wave", "default": true, "enable-if": "show-preview && !compact-preview"},
+    "show-robot": {"type": "bool", "name": "Robot", "default": true, "enable-if": "show-preview && !compact-preview"},
+    "show-spider": {"type": "bool", "name": "Spider", "default": true, "enable-if": "show-preview && !compact-preview"},
+    "show-swing": {"type": "bool", "name": "Swing", "default": true, "enable-if": "show-preview && !compact-preview"},
+    "show-jetpack": {"type": "bool", "name": "Jetpack", "default": true, "enable-if": "show-preview && !compact-preview"}
 	}
 }
