@@ -97,29 +97,37 @@ struct Gamemode {
     IconType type;
     int slot;    // where this icon sits in IconSet::v
     float scale; // preview size, since some icons are bigger than others
+    char const* key; // setting name in mod.json
 };
 
 static Gamemode const GAMEMODES[] = {
-    { "Cube",    IconType::Cube,    0, .65f },
-    { "Ship",    IconType::Ship,    1, .55f },
-    { "Ball",    IconType::Ball,    2, .65f },
-    { "UFO",     IconType::Ufo,     3, .55f },
-    { "Wave",    IconType::Wave,    4, .65f },
-    { "Robot",   IconType::Robot,   5, .6f },
-    { "Spider",  IconType::Spider,  6, .6f },
-    { "Swing",   IconType::Swing,   7, .55f },
-    { "Jetpack", IconType::Jetpack, 8, .55f },
+    { "Cube",    IconType::Cube,    0, .65f, "show-cube" },
+    { "Ship",    IconType::Ship,    1, .55f, "show-ship" },
+    { "Ball",    IconType::Ball,    2, .65f, "show-ball" },
+    { "UFO",     IconType::Ufo,     3, .55f, "show-ufo" },
+    { "Wave",    IconType::Wave,    4, .65f, "show-wave" },
+    { "Robot",   IconType::Robot,   5, .6f, "show-robot" },
+    { "Spider",  IconType::Spider,  6, .6f, "show-spider" },
+    { "Swing",   IconType::Swing,   7, .55f, "show-swing" },
+    { "Jetpack", IconType::Jetpack, 8, .55f, "show-jetpack" },
 };
 
+// These read the same settings that Geode shows on the mod's page
 static bool showPreview() {
-    return Mod::get()->getSavedValue<bool>("show-preview", true);
+    return Mod::get()->getSettingValue<bool>("show-preview");
 }
 static bool compactPreview() {
-    return Mod::get()->getSavedValue<bool>("compact-preview", true);
+    return Mod::get()->getSettingValue<bool>("compact-preview");
 }
-// One bit per gamemode. 511 means all nine are ticked.
+// One bit per gamemode, in the same order as GAMEMODES
 static int previewModes() {
-    return Mod::get()->getSavedValue<int>("preview-modes", 511);
+    int modes = 0;
+    int bit = 1;
+    for (auto const& mode : GAMEMODES) {
+        if (Mod::get()->getSettingValue<bool>(mode.key)) modes |= bit;
+        bit <<= 1;
+    }
+    return modes;
 }
 
 // Draw one icon of a set, in that set's colours
@@ -169,7 +177,7 @@ protected:
     void addOption(char const* text, char const* key, bool value, float y) {
         auto toggle = CCMenuItemExt::createTogglerWithStandardSprites(.65f, [this, key](auto toggler) {
             // isToggled() still holds the old state while this runs
-            Mod::get()->setSavedValue<bool>(key, !toggler->isToggled());
+            Mod::get()->setSettingValue<bool>(key, !toggler->isToggled());
             this->updateVisibility();
         });
         toggle->toggle(value);
@@ -208,16 +216,15 @@ protected:
             // Five on the top row, four centred underneath
             float x = i < 5 ? 160.f + (i - 2) * 55.f : 160.f + (i - 6.5f) * 55.f;
             float y = i < 5 ? 113.f : 55.f;
-            int bit = 1 << i;
 
             auto toggle = CCMenuItemExt::createToggler(
                 this->makeModeSprite(mode, true),
                 this->makeModeSprite(mode, false),
-                [bit](auto) {
-                    Mod::get()->setSavedValue<int>("preview-modes", previewModes() ^ bit);
+                [key = mode.key](auto toggler) {
+                    Mod::get()->setSettingValue<bool>(key, !toggler->isToggled());
                 }
             );
-            toggle->toggle((previewModes() & bit) != 0);
+            toggle->toggle(Mod::get()->getSettingValue<bool>(mode.key));
             toggle->setPosition({ x, y });
             menu->addChild(toggle);
 
