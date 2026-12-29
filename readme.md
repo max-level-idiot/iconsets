@@ -6,7 +6,11 @@ Open the icon kit, click **Sets**, give your current look a name and save it. Sw
 
 All sets have a **customizable preview** right there on the icon sets screen.
 
-**Requires the Node IDs mod.**
+Requires the Node IDs mod.
+
+Windows only.
+
+[GitHub](https://github.com/max-level-idiot/iconsets)
 
 ## Features
 
