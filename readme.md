@@ -10,8 +10,6 @@ Requires the Node IDs mod.
 
 Windows only.
 
-[GitHub](https://github.com/max-level-idiot/iconsets)
-
 ## Features
 
 - **Save loadouts**: all gamemode icons, trail, ship fire, death effect, colors and glow.
